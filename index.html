@@ -20,37 +20,65 @@ input[type=color]{width:38px;height:36px;border:0}
 <input id="colour" type="color" value="#e53935" aria-label="Drawing colour">
 <button id="undo">Undo</button><button id="clear">Clear all</button><button id="save">Save</button><button id="gps">My location</button>
 </div>
-<div id="hint">One finger: draw freely. Two fingers: move, zoom or rotate the map.</div>
+<div id="hint">One finger = draw only. Two fingers = move, zoom and rotate the map.</div>
 <div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
 <script>
 const map=L.map('map',{center:[41.9,12.5],zoom:13,rotate:true,touchRotate:true,rotateControl:true});
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-const el=map.getContainer();let lines=[],stroke=null,activeId=null,touchCount=0,ignoreStroke=false;
-function toLatLng(x,y){const r=el.getBoundingClientRect();return map.containerPointToLatLng(L.point(x-r.left,y-r.top));}
-function beginStroke(e){
- if(e.pointerType!=='touch'&&e.pointerType!=='pen'&&e.pointerType!=='mouse')return;
+
+/* Single-finger drawing only: disable Leaflet's one-finger drag.
+   Keep Leaflet's multi-touch zoom and the rotation plugin enabled. */
+map.dragging.disable();
+map.touchZoom.enable();
+if(map.touchRotate) map.touchRotate.enable();
+
+const el=map.getContainer();
+let lines=[],stroke=null,activePointer=null,touches=new Set(),multiTouch=false;
+function latLngFromClient(x,y){
+ const r=el.getBoundingClientRect();
+ return map.containerPointToLatLng(L.point(x-r.left,y-r.top));
+}
+function start(e){
  if(e.pointerType==='mouse'&&e.button!==0)return;
- if(e.pointerType==='touch'){touchCount++;if(touchCount>1){ignoreStroke=true;if(stroke){map.removeLayer(stroke);lines.pop();stroke=null;}activeId=null;return;}}
- if(touchCount>1||ignoreStroke)return;
- activeId=e.pointerId;
- stroke=L.polyline([toLatLng(e.clientX,e.clientY)],{color:document.getElementById('colour').value,weight:6,opacity:.95,lineCap:'round',lineJoin:'round'}).addTo(map);
+ if(e.pointerType==='touch'){
+  touches.add(e.pointerId);
+  if(touches.size>=2){
+   multiTouch=true;
+   if(stroke){map.removeLayer(stroke);lines.pop();stroke=null;}
+   activePointer=null;
+   return; // let Leaflet handle two-finger pan/zoom/rotation
+  }
+  if(multiTouch)return;
+ }
+ if(activePointer!==null)return;
+ activePointer=e.pointerId;
+ stroke=L.polyline([latLngFromClient(e.clientX,e.clientY)],{
+  color:document.getElementById('colour').value,weight:6,opacity:.95,lineCap:'round',lineJoin:'round'
+ }).addTo(map);
  lines.push(stroke);
+ if(e.pointerType==='touch')e.preventDefault();
 }
-function moveStroke(e){
- if(!stroke||e.pointerId!==activeId||touchCount>1||ignoreStroke)return;
- stroke.addLatLng(toLatLng(e.clientX,e.clientY));
+function move(e){
+ if(!stroke||e.pointerId!==activePointer||multiTouch)return;
+ stroke.addLatLng(latLngFromClient(e.clientX,e.clientY));
+ if(e.pointerType==='touch')e.preventDefault();
 }
-function endStroke(e){
- if(e.pointerType==='touch'){touchCount=Math.max(0,touchCount-1);if(touchCount===0)ignoreStroke=false;}
- if(e.pointerId===activeId){stroke=null;activeId=null;}
+function end(e){
+ if(e.pointerType==='touch'){
+  touches.delete(e.pointerId);
+  if(touches.size===0)multiTouch=false;
+ }
+ if(e.pointerId===activePointer){stroke=null;activePointer=null;}
 }
-el.addEventListener('pointerdown',beginStroke);
-el.addEventListener('pointermove',moveStroke);
-el.addEventListener('pointerup',endStroke);
-el.addEventListener('pointercancel',endStroke);
-document.getElementById('status').addEventListener('change',e=>{document.getElementById('colour').value={red:'#e53935',green:'#16a34a',orange:'#f59e0b'}[e.target.value];});
+el.addEventListener('pointerdown',start,{passive:false});
+el.addEventListener('pointermove',move,{passive:false});
+el.addEventListener('pointerup',end);
+el.addEventListener('pointercancel',end);
+document.getElementById('status').addEventListener('change',e=>{
+ document.getElementById('colour').value={red:'#e53935',green:'#16a34a',orange:'#f59e0b'}[e.target.value];
+});
 document.getElementById('undo').onclick=()=>{const l=lines.pop();if(l)map.removeLayer(l);};
 document.getElementById('clear').onclick=()=>{if(confirm('Delete all drawn streets?')){lines.forEach(l=>map.removeLayer(l));lines=[];}};
 document.getElementById('save').onclick=()=>{
