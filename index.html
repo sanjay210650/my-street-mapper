@@ -22,12 +22,11 @@ input[type=range]{accent-color:#2563eb;vertical-align:middle}
 <select id="status"><option value="red">To visit</option><option value="green">Completed</option><option value="orange">Revisit</option></select>
 <input id="colour" type="color" value="#e53935" aria-label="Drawing colour" title="Drawing colour">
 <label for="opacity" style="font-size:13px">Transparency</label>
-<input id="opacity" type="range" min="5" max="100" value="95" style="width:95px" aria-label="Line opacity">
+<input id="opacity" type="range" min="0" max="100" value="95" style="width:90px" aria-label="Line opacity">
 <span id="opacityValue" style="font-size:12px;min-width:32px">95%</span>
 <label for="lineSize" style="font-size:13px">Size</label>
-<input id="lineSize" type="range" min="1" max="20" value="6" style="width:85px" aria-label="Line thickness">
+<input id="lineSize" type="range" min="1" max="20" value="6" style="width:80px" aria-label="Line thickness">
 <span id="sizeValue" style="font-size:12px;min-width:22px">6</span>
-<button id="applyStyle" type="button">Apply to drawings</button>
 <button id="drawToggle" type="button" aria-pressed="false">Draw: OFF</button>
 <button id="undo">Undo</button><button id="clear">Clear all</button>
 <button id="save">Save work</button><button id="gps">Start live location</button>
@@ -51,7 +50,6 @@ if(map.touchRotate) map.touchRotate.enable();
 
 const el=map.getContainer();
 let lines=[],stroke=null,activePointer=null,touches=new Set(),multiTouch=false,drawMode=false;
-let currentOpacity=0.95,currentWeight=6;
 function latLngFromClient(x,y){
  const r=el.getBoundingClientRect();
  return map.containerPointToLatLng(L.point(x-r.left,y-r.top));
@@ -72,7 +70,7 @@ function start(e){
  if(activePointer!==null)return;
  activePointer=e.pointerId;
  stroke=L.polyline([latLngFromClient(e.clientX,e.clientY)],{
-  color:document.getElementById('colour').value,weight:6,opacity:.95,lineCap:'round',lineJoin:'round'
+  color:document.getElementById('colour').value,weight:Number(document.getElementById('lineSize').value),opacity:Number(document.getElementById('opacity').value)/100,lineCap:'round',lineJoin:'round'
  }).addTo(map);
  lines.push(stroke);
  if(e.pointerType==='touch')e.preventDefault();
@@ -104,6 +102,19 @@ el.addEventListener('pointercancel',end);
 document.getElementById('status').addEventListener('change',e=>{
  document.getElementById('colour').value={red:'#e53935',green:'#16a34a',orange:'#f59e0b'}[e.target.value];
 });
+// Update every existing stroke immediately, even when Draw is OFF.
+function updateAllLineStyles(){
+ const colour=document.getElementById('colour').value;
+ const weight=Number(document.getElementById('lineSize').value);
+ const opacity=Number(document.getElementById('opacity').value)/100;
+ document.getElementById('opacityValue').textContent=Math.round(opacity*100)+'%';
+ document.getElementById('sizeValue').textContent=String(weight);
+ lines.forEach(line=>line.setStyle({color,weight,opacity}));
+}
+document.getElementById('colour').addEventListener('input',updateAllLineStyles);
+document.getElementById('lineSize').addEventListener('input',updateAllLineStyles);
+document.getElementById('opacity').addEventListener('input',updateAllLineStyles);
+
 document.getElementById('undo').onclick=()=>{const l=lines.pop();if(l)map.removeLayer(l);};
 document.getElementById('clear').onclick=()=>{if(confirm('Delete all drawn streets?')){lines.forEach(l=>map.removeLayer(l));lines=[];}};
 document.getElementById('save').onclick=()=>{
