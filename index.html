@@ -1,31 +1,94 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>My Street Mapper</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>My Street Mapper</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-*{box-sizing:border-box}html,body{height:100%;margin:0;font-family:system-ui,-apple-system,sans-serif}body{display:flex;flex-direction:column;background:#f5f5f5}header{padding:10px 12px;background:#172554;color:white;font-weight:700}.toolbar{display:flex;gap:7px;flex-wrap:wrap;padding:9px;background:white;align-items:center}button,select{font-size:14px;padding:9px;border:1px solid #bbb;border-radius:8px;background:white}button.active{background:#dbeafe;border-color:#2563eb}#map{flex:1;min-height:250px;touch-action:none}#hint{font-size:12px;padding:6px 10px;background:#fff;color:#444}input[type=color]{width:38px;height:36px;border:0}
-</style></head><body>
-<header>My Street Mapper</header><div class="toolbar">
+*{box-sizing:border-box}html,body{height:100%;margin:0;font-family:system-ui,-apple-system,sans-serif}
+body{display:flex;flex-direction:column;background:#f5f5f5}
+header{padding:10px 12px;background:#172554;color:white;font-weight:700}
+.toolbar{display:flex;gap:7px;flex-wrap:wrap;padding:9px;background:white;align-items:center}
+button,select{font-size:14px;padding:9px;border:1px solid #bbb;border-radius:8px;background:white}
+button.active{background:#dbeafe;border-color:#2563eb}
+#map{flex:1;min-height:250px;touch-action:none}
+#hint{font-size:12px;padding:6px 10px;background:#fff;color:#444}
+input[type=color]{width:38px;height:36px;border:0}
+</style></head>
+<body>
+<header>My Street Mapper</header>
+<div class="toolbar">
 <button id="pan" class="active">Move / Rotate</button><button id="draw">Draw street</button>
 <select id="status"><option value="red">To visit</option><option value="green">Completed</option><option value="orange">Revisit</option></select>
 <input id="colour" type="color" value="#e53935" aria-label="Drawing colour">
-<button id="undo">Undo</button><button id="clear">Clear all</button><button id="save">Save</button><button id="gps">My location</button></div>
-<div id="hint">Move / Rotate: drag with one finger, pinch to zoom, twist two fingers to rotate. Draw street: drag one finger along a road.</div><div id="map"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
+<button id="undo">Undo</button><button id="clear">Clear all</button><button id="save">Save</button><button id="gps">My location</button>
+</div>
+<div id="hint">Move / Rotate: drag with one finger, pinch to zoom, twist two fingers to rotate. Select Draw street to mark a road.</div>
+<div id="map"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
 <script>
 const map=L.map('map',{center:[41.9,12.5],zoom:13,rotate:true,touchRotate:true,rotateControl:true});
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-let drawing=false,lines=[],current=null;const hint=document.getElementById('hint');
-function setMode(on){drawing=on;document.getElementById('draw').classList.toggle('active',on);document.getElementById('pan').classList.toggle('active',!on);
-if(on){map.dragging.disable();map.touchZoom.disable();map.touchRotate.disable();hint.textContent='Draw mode: drag one finger along a street. Choose Move / Rotate when finished.';}
-else{map.dragging.enable();map.touchZoom.enable();map.touchRotate.enable();hint.textContent='Move / Rotate: drag with one finger, pinch to zoom, twist two fingers to rotate. Use the compass button to reset north.';}}
-document.getElementById('pan').onclick=()=>setMode(false);document.getElementById('draw').onclick=()=>setMode(true);
-document.getElementById('status').onchange=e=>{document.getElementById('colour').value={red:'#e53935',green:'#16a34a',orange:'#f59e0b'}[e.target.value];};
-map.on('mousedown touchstart',e=>{if(!drawing)return;current=L.polyline([e.latlng],{color:document.getElementById('colour').value,weight:6,opacity:.9}).addTo(map);lines.push(current);});
-map.on('mousemove touchmove',e=>{if(!drawing||!current)return;const ev=e.originalEvent;if(ev&&ev.touches&&ev.touches.length>1)return;current.addLatLng(e.latlng);});map.on('mouseup touchend',()=>{current=null;});
+let drawing=false,lines=[],activeLine=null,activePointer=null;
+const container=map.getContainer(),hint=document.getElementById('hint');
+function setMode(on){
+ drawing=on;
+ document.getElementById('draw').classList.toggle('active',on);
+ document.getElementById('pan').classList.toggle('active',!on);
+ if(on){
+  map.dragging.disable();map.touchZoom.disable();map.doubleClickZoom.disable();
+  if(map.touchRotate)map.touchRotate.disable();
+  hint.textContent='DRAW MODE: Put one finger on a street and drag. Tap Move / Rotate when finished.';
+ }else{
+  map.dragging.enable();map.touchZoom.enable();map.doubleClickZoom.enable();
+  if(map.touchRotate)map.touchRotate.enable();
+  hint.textContent='MOVE / ROTATE: Drag to move, pinch to zoom, twist two fingers to rotate.';
+ }
+}
+document.getElementById('pan').addEventListener('click',()=>setMode(false));
+document.getElementById('draw').addEventListener('click',()=>setMode(true));
+document.getElementById('status').addEventListener('change',e=>{
+ document.getElementById('colour').value={red:'#e53935',green:'#16a34a',orange:'#f59e0b'}[e.target.value];
+});
+function pointFromEvent(e){return map.mouseEventToLatLng(e);}
+container.addEventListener('pointerdown',e=>{
+ if(!drawing||e.pointerType==='touch'&&activePointer!==null)return;
+ e.preventDefault();activePointer=e.pointerId;
+ try{container.setPointerCapture(e.pointerId)}catch(_){}
+ const p=pointFromEvent(e);
+ activeLine=L.polyline([p],{color:document.getElementById('colour').value,weight:6,opacity:.9,lineCap:'round',lineJoin:'round'}).addTo(map);
+ lines.push(activeLine);
+},{passive:false});
+container.addEventListener('pointermove',e=>{
+ if(!drawing||!activeLine||e.pointerId!==activePointer)return;
+ e.preventDefault();activeLine.addLatLng(pointFromEvent(e));
+},{passive:false});
+function finishStroke(e){
+ if(activePointer===null||!e||e.pointerId===activePointer){
+  if(activePointer!==null){try{container.releasePointerCapture(activePointer)}catch(_){}}
+  activeLine=null;activePointer=null;
+ }
+}
+container.addEventListener('pointerup',finishStroke);
+container.addEventListener('pointercancel',finishStroke);
 document.getElementById('undo').onclick=()=>{const l=lines.pop();if(l)map.removeLayer(l);};
 document.getElementById('clear').onclick=()=>{if(confirm('Delete all drawn streets?')){lines.forEach(l=>map.removeLayer(l));lines=[];}};
-document.getElementById('save').onclick=()=>{localStorage.setItem('streetMapperLines',JSON.stringify(lines.map(l=>({points:l.getLatLngs().map(p=>[p.lat,p.lng]),color:l.options.color}))));localStorage.setItem('streetMapperView',JSON.stringify({center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing()}));alert('Saved on this device and browser.');};
-try{const data=JSON.parse(localStorage.getItem('streetMapperLines')||'[]');data.forEach(d=>{const l=L.polyline(d.points,{color:d.color,weight:6,opacity:.9}).addTo(map);lines.push(l);});const v=JSON.parse(localStorage.getItem('streetMapperView')||'null');if(v){map.setView(v.center,v.zoom);if(typeof v.bearing==='number')map.setBearing(v.bearing);}}catch(e){}
-document.getElementById('gps').onclick=()=>{if(!navigator.geolocation){alert('Location is not supported.');return;}navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,17);L.circleMarker(ll,{radius:8,color:'#2563eb'}).addTo(map).bindPopup('You are here').openPopup();},()=>alert('Allow location access in Safari.'),{enableHighAccuracy:true});};
+document.getElementById('save').onclick=()=>{
+ localStorage.setItem('streetMapperLines',JSON.stringify(lines.map(l=>({points:l.getLatLngs().map(p=>[p.lat,p.lng]),color:l.options.color}))));
+ localStorage.setItem('streetMapperView',JSON.stringify({center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing()}));
+ alert('Saved on this device and browser.');
+};
+try{
+ const data=JSON.parse(localStorage.getItem('streetMapperLines')||'[]');
+ data.forEach(d=>{const l=L.polyline(d.points,{color:d.color,weight:6,opacity:.9,lineCap:'round',lineJoin:'round'}).addTo(map);lines.push(l);});
+ const v=JSON.parse(localStorage.getItem('streetMapperView')||'null');
+ if(v){map.setView(v.center,v.zoom);if(typeof v.bearing==='number'&&map.setBearing)map.setBearing(v.bearing);}
+}catch(e){}
+document.getElementById('gps').onclick=()=>{
+ if(!navigator.geolocation){alert('Location is not supported.');return;}
+ navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,17);L.circleMarker(ll,{radius:8,color:'#2563eb'}).addTo(map).bindPopup('You are here').openPopup();},()=>alert('Allow location access in Safari.'),{enableHighAccuracy:true});
+};
 setMode(false);
 </script></body></html>
