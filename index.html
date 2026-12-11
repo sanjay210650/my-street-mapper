@@ -13,12 +13,21 @@ button,select{font-size:14px;padding:9px;border:1px solid #bbb;border-radius:8px
 button:disabled{opacity:.6}
 #map{flex:1;min-height:250px;touch-action:none}#hint{font-size:12px;padding:6px 10px;background:#fff;color:#444}
 input[type=color]{width:38px;height:36px;border:0}
+input[type=range]{accent-color:#2563eb;vertical-align:middle}
+.toolbar label{white-space:nowrap}
 </style></head>
 <body>
 <header>My Street Mapper</header>
 <div class="toolbar">
 <select id="status"><option value="red">To visit</option><option value="green">Completed</option><option value="orange">Revisit</option></select>
-<input id="colour" type="color" value="#e53935" aria-label="Drawing colour">
+<input id="colour" type="color" value="#e53935" aria-label="Drawing colour" title="Drawing colour">
+<label for="opacity" style="font-size:13px">Transparency</label>
+<input id="opacity" type="range" min="5" max="100" value="95" style="width:95px" aria-label="Line opacity">
+<span id="opacityValue" style="font-size:12px;min-width:32px">95%</span>
+<label for="lineSize" style="font-size:13px">Size</label>
+<input id="lineSize" type="range" min="1" max="20" value="6" style="width:85px" aria-label="Line thickness">
+<span id="sizeValue" style="font-size:12px;min-width:22px">6</span>
+<button id="applyStyle" type="button">Apply to drawings</button>
 <button id="drawToggle" type="button" aria-pressed="false">Draw: OFF</button>
 <button id="undo">Undo</button><button id="clear">Clear all</button>
 <button id="save">Save work</button><button id="gps">Start live location</button>
@@ -42,6 +51,7 @@ if(map.touchRotate) map.touchRotate.enable();
 
 const el=map.getContainer();
 let lines=[],stroke=null,activePointer=null,touches=new Set(),multiTouch=false,drawMode=false;
+let currentOpacity=0.95,currentWeight=6;
 function latLngFromClient(x,y){
  const r=el.getBoundingClientRect();
  return map.containerPointToLatLng(L.point(x-r.left,y-r.top));
@@ -97,13 +107,13 @@ document.getElementById('status').addEventListener('change',e=>{
 document.getElementById('undo').onclick=()=>{const l=lines.pop();if(l)map.removeLayer(l);};
 document.getElementById('clear').onclick=()=>{if(confirm('Delete all drawn streets?')){lines.forEach(l=>map.removeLayer(l));lines=[];}};
 document.getElementById('save').onclick=()=>{
- localStorage.setItem('streetMapperLines',JSON.stringify(lines.map(l=>({points:l.getLatLngs().map(p=>[p.lat,p.lng]),color:l.options.color}))));
+ localStorage.setItem('streetMapperLines',JSON.stringify(lines.map(l=>({points:l.getLatLngs().map(p=>[p.lat,p.lng]),color:l.options.color,weight:l.options.weight,opacity:l.options.opacity}))));
  localStorage.setItem('streetMapperView',JSON.stringify({center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing()}));
  alert('Saved on this device and browser.');
 };
 try{
  const data=JSON.parse(localStorage.getItem('streetMapperLines')||'[]');
- data.forEach(d=>{const l=L.polyline(d.points,{color:d.color,weight:6,opacity:.95,lineCap:'round',lineJoin:'round'}).addTo(map);lines.push(l);});
+ data.forEach(d=>{const l=L.polyline(d.points,{color:d.color,weight:d.weight||6,opacity:typeof d.opacity==='number'?d.opacity:.95,lineCap:'round',lineJoin:'round'}).addTo(map);lines.push(l);});
  const v=JSON.parse(localStorage.getItem('streetMapperView')||'null');
  if(v){map.setView(v.center,v.zoom);if(typeof v.bearing==='number'&&map.setBearing)map.setBearing(v.bearing);}
 }catch(e){}
