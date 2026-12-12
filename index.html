@@ -27,12 +27,16 @@ input[type=range]{accent-color:#2563eb;vertical-align:middle}
 <label for="lineSize" style="font-size:13px">Size</label>
 <input id="lineSize" type="range" min="1" max="20" value="6" style="width:80px" aria-label="Line thickness">
 <span id="sizeValue" style="font-size:12px;min-width:22px">6</span>
+<label for="trackColour" style="font-size:13px">Walk track</label>
+<input id="trackColour" type="color" value="#2563eb" aria-label="Walking track colour" title="Walking track colour">
+<button id="trackToggle" type="button" aria-pressed="false">Track: OFF</button>
+<button id="fullScreen" type="button">Full map</button>
 <button id="drawToggle" type="button" aria-pressed="false">Draw: OFF</button>
 <button id="undo">Undo</button><button id="clear">Clear all</button>
 <button id="save">Save work</button><button id="gps">Start live location</button>
 <button id="savePhoto">Save as photo</button><button id="savePdf">Save as PDF</button>
 </div>
-<div id="hint">Draw OFF: one finger does not draw or move the map. Draw ON: one finger draws. Two fingers move/zoom/rotate. Live location updates while you walk.</div>
+<div id="hint">Draw OFF: one finger does not draw or move the map. Draw ON: one finger draws. Two fingers move/zoom/rotate. Turn Track ON and Start live location to record the streets you walk in the selected track colour. Full map opens the map screen-wide.</div>
 <div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
@@ -50,6 +54,7 @@ if(map.touchRotate) map.touchRotate.enable();
 
 const el=map.getContainer();
 let lines=[],stroke=null,activePointer=null,touches=new Set(),multiTouch=false,drawMode=false;
+let walkTracks=[],activeTrack=null,trackMode=false;
 function latLngFromClient(x,y){
  const r=el.getBoundingClientRect();
  return map.containerPointToLatLng(L.point(x-r.left,y-r.top));
@@ -116,10 +121,12 @@ document.getElementById('lineSize').addEventListener('input',updateAllLineStyles
 document.getElementById('opacity').addEventListener('input',updateAllLineStyles);
 
 document.getElementById('undo').onclick=()=>{const l=lines.pop();if(l)map.removeLayer(l);};
-document.getElementById('clear').onclick=()=>{if(confirm('Delete all drawn streets?')){lines.forEach(l=>map.removeLayer(l));lines=[];}};
+document.getElementById('clear').onclick=()=>{if(confirm('Delete all drawn streets?')){lines.forEach(l=>map.removeLayer(l));lines=[];walkTracks.forEach(l=>map.removeLayer(l));walkTracks=[];activeTrack=null;trackMode=false;setTrackButton();}};
 document.getElementById('save').onclick=()=>{
  localStorage.setItem('streetMapperLines',JSON.stringify(lines.map(l=>({points:l.getLatLngs().map(p=>[p.lat,p.lng]),color:l.options.color,weight:l.options.weight,opacity:l.options.opacity}))));
  localStorage.setItem('streetMapperView',JSON.stringify({center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing()}));
+  localStorage.setItem('streetMapperTracks',JSON.stringify(walkTracks.map(l=>({points:l.getLatLngs().map(p=>[p.lat,p.lng]),color:l.options.color,weight:l.options.weight,opacity:l.options.opacity}))));
+  localStorage.setItem('streetMapperTrackColour',document.getElementById('trackColour').value);
  alert('Saved on this device and browser.');
 };
 try{
@@ -127,7 +134,48 @@ try{
  data.forEach(d=>{const l=L.polyline(d.points,{color:d.color,weight:d.weight||6,opacity:typeof d.opacity==='number'?d.opacity:.95,lineCap:'round',lineJoin:'round'}).addTo(map);lines.push(l);});
  const v=JSON.parse(localStorage.getItem('streetMapperView')||'null');
  if(v){map.setView(v.center,v.zoom);if(typeof v.bearing==='number'&&map.setBearing)map.setBearing(v.bearing);}
+  const savedTracks=JSON.parse(localStorage.getItem('streetMapperTracks')||'[]');
+  savedTracks.forEach(d=>{const l=L.polyline(d.points,{color:d.color||'#2563eb',weight:d.weight||6,opacity:typeof d.opacity==='number'?d.opacity:.95,lineCap:'round',lineJoin:'round'}).addTo(map);walkTracks.push(l);});
+  document.getElementById('trackColour').value=localStorage.getItem('streetMapperTrackColour')||'#2563eb';
 }catch(e){}
+// Walking track: records the GPS path in its own colour, independently of freehand drawing.
+function setTrackButton(){
+ const b=document.getElementById('trackToggle');
+ b.textContent=trackMode?'Track: ON':'Track: OFF';
+ b.setAttribute('aria-pressed',String(trackMode));
+ b.style.background=trackMode?'#dbeafe':'white';
+ b.style.borderColor=trackMode?'#2563eb':'#bbb';
+}
+document.getElementById('trackToggle').onclick=()=>{
+ trackMode=!trackMode;
+ if(trackMode && !activeTrack){
+  activeTrack=L.polyline([],{color:document.getElementById('trackColour').value,weight:6,opacity:.95,lineCap:'round',lineJoin:'round'}).addTo(map);
+  walkTracks.push(activeTrack);
+ }
+ if(!trackMode)activeTrack=null;
+ setTrackButton();
+};
+document.getElementById('trackColour').addEventListener('input',()=>{
+ if(activeTrack)activeTrack.setStyle({color:document.getElementById('trackColour').value});
+});
+document.getElementById('fullScreen').onclick=async()=>{
+ const target=document.getElementById('map');
+ try{
+  if(!document.fullscreenElement){
+   await target.requestFullscreen();
+   document.getElementById('fullScreen').textContent='Exit full map';
+  }else{
+   await document.exitFullscreen();
+   document.getElementById('fullScreen').textContent='Full map';
+  }
+  setTimeout(()=>map.invalidateSize(),150);
+ }catch(e){alert('Full screen is not available in this browser. Try opening the page in Safari.');}
+};
+document.addEventListener('fullscreenchange',()=>{
+ document.getElementById('fullScreen').textContent=document.fullscreenElement?'Exit full map':'Full map';
+ setTimeout(()=>map.invalidateSize(),150);
+});
+
 // Live location follows the user while walking.
 let liveWatchId=null,liveMarker=null,liveAccuracy=null;
 document.getElementById('gps').onclick=()=>{
@@ -148,6 +196,7 @@ document.getElementById('gps').onclick=()=>{
   liveWatchId=navigator.geolocation.watchPosition(next=>{
    const point=[next.coords.latitude,next.coords.longitude];
    liveMarker.setLatLng(point);liveAccuracy.setLatLng(point);liveAccuracy.setRadius(next.coords.accuracy);
+    if(trackMode && activeTrack)activeTrack.addLatLng(point);
    map.panTo(point,{animate:true,duration:.4});
   },err=>{console.warn('GPS update failed',err);},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
  },err=>{
