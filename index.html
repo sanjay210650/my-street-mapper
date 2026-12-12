@@ -25,7 +25,7 @@ input[type=range]{accent-color:#2563eb;vertical-align:middle}
 <body>
 <header>My Street Mapper</header>
 <div id="map"></div>
-<div id="hint">Draw OFF: map navigation is available with two fingers. Draw ON: one finger draws. Turn Track ON and Start live location to record the streets you walk.</div>
+<div id="hint">Draw OFF: map navigation is available with two fingers. Draw ON: one finger draws. Choose To visit / Completed / Revisit before drawing. Turn Track ON and Start live location to record your walk. Follow can be switched OFF to browse without the map moving.</div>
 <div class="toolbar">
 <select id="status"><option value="red">To visit</option><option value="green">Completed</option><option value="orange">Revisit</option></select>
 <input id="colour" type="color" value="#e53935" aria-label="Drawing colour" title="Drawing colour">
@@ -39,8 +39,10 @@ input[type=range]{accent-color:#2563eb;vertical-align:middle}
 <button id="fullScreen" type="button">Full map</button>
 <button id="drawToggle" type="button" aria-pressed="false">Draw: OFF</button>
 <button id="undo">Undo</button><button id="clear">Clear all</button>
-<button id="save">Save work</button><button id="gps">Start live location</button>
-<button id="savePhoto">Save as photo</button><button id="savePdf">Save as PDF</button>
+<button id="gps">Start live location</button>
+<button id="follow">Follow: ON</button>
+<div id="walkStats" aria-live="polite" style="font-size:13px;font-weight:600;padding:7px 9px;background:#eef2ff;border-radius:8px">Walked: 0.00 km · Time: 0 min</div>
+
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
@@ -108,40 +110,19 @@ el.addEventListener('pointerdown',start,{passive:false});
 el.addEventListener('pointermove',move,{passive:false});
 el.addEventListener('pointerup',end);
 el.addEventListener('pointercancel',end);
+const streetColours={red:'#e53935',green:'#16a34a',orange:'#f59e0b'};
 document.getElementById('status').addEventListener('change',e=>{
- document.getElementById('colour').value={red:'#e53935',green:'#16a34a',orange:'#f59e0b'}[e.target.value];
+ document.getElementById('colour').value=streetColours[e.target.value];
 });
 // Update every existing stroke immediately, even when Draw is OFF.
 function updateAllLineStyles(){
- const colour=document.getElementById('colour').value;
- const weight=Number(document.getElementById('lineSize').value);
- const opacity=Number(document.getElementById('opacity').value)/100;
- document.getElementById('opacityValue').textContent=Math.round(opacity*100)+'%';
- document.getElementById('sizeValue').textContent=String(weight);
- lines.forEach(line=>line.setStyle({color,weight,opacity}));
+ // Colour picker sets the colour for the next freehand street only.
+ // Existing street markings keep their original status colour.
 }
 document.getElementById('colour').addEventListener('input',updateAllLineStyles);
-document.getElementById('lineSize').addEventListener('input',updateAllLineStyles);
-document.getElementById('opacity').addEventListener('input',updateAllLineStyles);
 
 document.getElementById('undo').onclick=()=>{const l=lines.pop();if(l)map.removeLayer(l);};
 document.getElementById('clear').onclick=()=>{if(confirm('Delete all drawn streets?')){lines.forEach(l=>map.removeLayer(l));lines=[];walkTracks.forEach(l=>map.removeLayer(l));walkTracks=[];activeTrack=null;trackMode=false;setTrackButton();}};
-document.getElementById('save').onclick=()=>{
- localStorage.setItem('streetMapperLines',JSON.stringify(lines.map(l=>({points:l.getLatLngs().map(p=>[p.lat,p.lng]),color:l.options.color,weight:l.options.weight,opacity:l.options.opacity}))));
- localStorage.setItem('streetMapperView',JSON.stringify({center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing()}));
-  localStorage.setItem('streetMapperTracks',JSON.stringify(walkTracks.map(l=>({points:l.getLatLngs().map(p=>[p.lat,p.lng]),color:l.options.color,weight:l.options.weight,opacity:l.options.opacity}))));
-  localStorage.setItem('streetMapperTrackColour',document.getElementById('trackColour').value);
- alert('Saved on this device and browser.');
-};
-try{
- const data=JSON.parse(localStorage.getItem('streetMapperLines')||'[]');
- data.forEach(d=>{const l=L.polyline(d.points,{color:d.color,weight:d.weight||6,opacity:typeof d.opacity==='number'?d.opacity:.95,lineCap:'round',lineJoin:'round'}).addTo(map);lines.push(l);});
- const v=JSON.parse(localStorage.getItem('streetMapperView')||'null');
- if(v){map.setView(v.center,v.zoom);if(typeof v.bearing==='number'&&map.setBearing)map.setBearing(v.bearing);}
-  const savedTracks=JSON.parse(localStorage.getItem('streetMapperTracks')||'[]');
-  savedTracks.forEach(d=>{const l=L.polyline(d.points,{color:d.color||'#2563eb',weight:d.weight||6,opacity:typeof d.opacity==='number'?d.opacity:.95,lineCap:'round',lineJoin:'round'}).addTo(map);walkTracks.push(l);});
-  document.getElementById('trackColour').value=localStorage.getItem('streetMapperTrackColour')||'#2563eb';
-}catch(e){}
 // Walking track: records the GPS path in its own colour, independently of freehand drawing.
 function setTrackButton(){
  const b=document.getElementById('trackToggle');
@@ -152,12 +133,15 @@ function setTrackButton(){
 }
 document.getElementById('trackToggle').onclick=()=>{
  trackMode=!trackMode;
+ if(trackMode){
+  trackStartedAt=Date.now();walkedMeters=0;lastTrackPoint=null;updateWalkStats();
+ }
  if(trackMode && !activeTrack){
   activeTrack=L.polyline([],{color:document.getElementById('trackColour').value,weight:6,opacity:.95,lineCap:'round',lineJoin:'round'}).addTo(map);
   walkTracks.push(activeTrack);
  }
  if(!trackMode)activeTrack=null;
- setTrackButton();
+ setTrackButton();updateWalkStats();
 };
 document.getElementById('trackColour').addEventListener('input',()=>{
  if(activeTrack)activeTrack.setStyle({color:document.getElementById('trackColour').value});
@@ -198,15 +182,19 @@ document.getElementById('gps').onclick=()=>{
  button.textContent='Starting location…';
  navigator.geolocation.getCurrentPosition(pos=>{
   const ll=[pos.coords.latitude,pos.coords.longitude];
+  lastGPSPoint=ll;
   if(!liveMarker)liveMarker=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2563eb',fillOpacity:1}).addTo(map);
   else liveMarker.setLatLng(ll);
   if(!liveAccuracy)liveAccuracy=L.circle(ll,{radius:pos.coords.accuracy,color:'#2563eb',weight:1,fillOpacity:.08}).addTo(map);
   else{liveAccuracy.setLatLng(ll);liveAccuracy.setRadius(pos.coords.accuracy);}
-  map.setView(ll,17);button.textContent='Stop live location';button.style.background='#dbeafe';
+  if(followMode)map.setView(ll,17);
+  button.textContent='Stop live location';button.style.background='#dbeafe';
   liveWatchId=navigator.geolocation.watchPosition(next=>{
    const point=[next.coords.latitude,next.coords.longitude];
+   lastGPSPoint=point;
    liveMarker.setLatLng(point);liveAccuracy.setLatLng(point);liveAccuracy.setRadius(next.coords.accuracy);
     if(trackMode && activeTrack)activeTrack.addLatLng(point);
+    
    map.panTo(point,{animate:true,duration:.4});
   },err=>{console.warn('GPS update failed',err);},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
  },err=>{
@@ -215,47 +203,4 @@ document.getElementById('gps').onclick=()=>{
  },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
 };
 
-// Export the visible map and drawn lines to a high-resolution PNG or PDF.
-async function captureMap(){
- if(!window.html2canvas){alert('Export library did not load. Check your internet connection and reload.');return null;}
- try{
-  await new Promise(resolve=>setTimeout(resolve,300));
-  return await html2canvas(document.getElementById('map'),{
-   useCORS:true,allowTaint:false,backgroundColor:'#fff',
-   scale:Math.min(3,Math.max(2,window.devicePixelRatio||1)),logging:false
-  });
- }catch(error){console.error(error);alert('Could not export the map. Check your connection and try again.');return null;}
-}
-document.getElementById('savePhoto').onclick=async()=>{
- const b=document.getElementById('savePhoto');b.disabled=true;b.textContent='Preparing photo…';
- const canvas=await captureMap();
- if(canvas){
-  canvas.toBlob(blob=>{
-   if(!blob){alert('Could not create the photo.');}
-   else{
-    const url=URL.createObjectURL(blob),a=document.createElement('a');
-    a.href=url;a.download='my-street-map.png';document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),30000);
-    alert('Photo created. On iPhone, open the downloaded PNG and choose Share > Save Image to put it in Photos.');
-   }
-   b.disabled=false;b.textContent='Save as photo';
-  },'image/png');
- }else{b.disabled=false;b.textContent='Save as photo';}
-};
-document.getElementById('savePdf').onclick=async()=>{
- const b=document.getElementById('savePdf');b.disabled=true;b.textContent='Preparing PDF…';
- const canvas=await captureMap();
- if(canvas){
-  try{
-   if(!window.jspdf)throw new Error('PDF library did not load');
-   const {jsPDF}=window.jspdf;
-   const pdf=new jsPDF({orientation:canvas.width>=canvas.height?'landscape':'portrait',unit:'mm',format:'a4'});
-   const pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight();
-   const scale=Math.min(pw/canvas.width,ph/canvas.height),w=canvas.width*scale,h=canvas.height*scale;
-   pdf.addImage(canvas.toDataURL('image/png'),'PNG',(pw-w)/2,(ph-h)/2,w,h);
-   pdf.save('my-street-map.pdf');
-  }catch(error){console.error(error);alert('Could not create PDF. Check your internet connection and try again.');}
- }
- b.disabled=false;b.textContent='Save as PDF';
-};
-</script></body></html>
+</script></body></html>\n
