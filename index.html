@@ -7,26 +7,28 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 *{box-sizing:border-box}html,body{height:100%;margin:0;font-family:system-ui,-apple-system,sans-serif}
-body{display:flex;flex-direction:column;background:#f5f5f5}header{padding:10px 12px;background:#172554;color:white;font-weight:700}
-.toolbar{display:flex;gap:7px;flex-wrap:wrap;padding:9px;background:white;align-items:center}
+body{display:flex;flex-direction:column;background:#f5f5f5;overflow:hidden}header{padding:6px 12px;background:#172554;color:white;font-weight:700;flex:0 0 auto}
+.toolbar{display:flex;gap:7px;flex-wrap:wrap;padding:9px;background:white;align-items:center;flex:0 0 auto;max-height:27vh;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid #ddd}
 button,select{font-size:14px;padding:9px;border:1px solid #bbb;border-radius:8px;background:white}
 button:disabled{opacity:.6}
-#map{flex:1;min-height:250px;touch-action:none}#hint{font-size:12px;padding:6px 10px;background:#fff;color:#444}
+#map{flex:1 1 auto;min-height:180px;touch-action:none;order:1}
+#hint{font-size:11px;padding:4px 8px;background:#fff;color:#444;flex:0 0 auto;order:2}
+.toolbar{order:3}
 input[type=color]{width:38px;height:36px;border:0}
 input[type=range]{accent-color:#2563eb;vertical-align:middle}
 .toolbar label{white-space:nowrap}
 </style></head>
 <body>
 <header>My Street Mapper</header>
+<div id="map"></div>
+<div id="hint">Draw OFF: map navigation is available with two fingers. Draw ON: one finger draws. Turn Track ON and Start live location to record the streets you walk.</div>
 <div class="toolbar">
 <select id="status"><option value="red">To visit</option><option value="green">Completed</option><option value="orange">Revisit</option></select>
 <input id="colour" type="color" value="#e53935" aria-label="Drawing colour" title="Drawing colour">
-<label for="opacity" style="font-size:13px">Transparency</label>
-<input id="opacity" type="range" min="0" max="100" value="95" style="width:90px" aria-label="Line opacity">
-<span id="opacityValue" style="font-size:12px;min-width:32px">95%</span>
-<label for="lineSize" style="font-size:13px">Size</label>
-<input id="lineSize" type="range" min="1" max="20" value="6" style="width:80px" aria-label="Line thickness">
-<span id="sizeValue" style="font-size:12px;min-width:22px">6</span>
+<input id="opacity" type="hidden" value="65">
+<input id="lineSize" type="hidden" value="4">
+<span id="opacityValue" hidden>65%</span>
+<span id="sizeValue" hidden>4</span>
 <label for="trackColour" style="font-size:13px">Walk track</label>
 <input id="trackColour" type="color" value="#2563eb" aria-label="Walking track colour" title="Walking track colour">
 <button id="trackToggle" type="button" aria-pressed="false">Track: OFF</button>
@@ -36,8 +38,6 @@ input[type=range]{accent-color:#2563eb;vertical-align:middle}
 <button id="save">Save work</button><button id="gps">Start live location</button>
 <button id="savePhoto">Save as photo</button><button id="savePdf">Save as PDF</button>
 </div>
-<div id="hint">Draw OFF: one finger does not draw or move the map. Draw ON: one finger draws. Two fingers move/zoom/rotate. Turn Track ON and Start live location to record the streets you walk in the selected track colour. Full map opens the map screen-wide.</div>
-<div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
