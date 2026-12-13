@@ -22,14 +22,20 @@ input[type=color]{width:38px;height:36px;border:0}
 input[type=range]{accent-color:#2563eb;vertical-align:middle}
 .toolbar label{white-space:nowrap}
 
-#mapDrawingControls{display:none;position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%);z-index:20000;gap:12px;align-items:center;pointer-events:none}
-#mapDrawingControls button{pointer-events:auto;padding:12px 18px;background:#fff;color:#111;border:2px solid #1e293b;border-radius:12px;font-size:16px;font-weight:700;box-shadow:0 3px 12px #0008;min-width:76px}
+#mapDrawingControls{display:flex;position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%);z-index:20000;gap:8px;align-items:center;pointer-events:none}
+#mapDrawingControls button{pointer-events:auto;padding:11px 14px;background:#fff;color:#111;border:2px solid #1e293b;border-radius:12px;font-size:14px;font-weight:700;box-shadow:0 3px 12px #0008;min-width:66px}
 #mapDrawingControls button:active{background:#dbeafe}
+#mapExitFull{display:none}
+body.map-fullscreen #mapExitFull{display:inline-block}
 </style></head>
 <body>
 <header>My Street Mapper</header>
 <div id="map"></div>
-<div id="mapDrawingControls"><button id="mapUndo" type="button" aria-label="Undo last drawing" title="Undo last drawing">Undo</button><button id="mapDrawOff" type="button" aria-label="Turn drawing off" title="Turn drawing off">Off</button></div>
+<div id="mapDrawingControls" role="group" aria-label="Map controls">
+<button id="mapUndo" type="button" aria-label="Undo last drawing" title="Undo last drawing">Undo</button>
+<button id="mapDrawOff" type="button" aria-label="Toggle drawing mode" title="Turn drawing on or off">Draw: OFF</button>
+<button id="mapExitFull" type="button" aria-label="Exit full map mode" title="Exit full map mode">Exit full mode</button>
+</div>
 <div id="hint">Draw OFF: map navigation is available with two fingers. Draw ON: one finger draws. Choose To visit / Completed / Revisit before drawing. Turn Track ON and Start live location to record your walk. Follow can be switched OFF to browse without the map moving.</div>
 <div class="toolbar">
 <select id="status"><option value="red">To visit</option><option value="green">Completed</option><option value="orange">Revisit</option></select>
@@ -126,7 +132,17 @@ document.getElementById('colour').addEventListener('input',updateAllLineStyles);
 function undoLastDrawing(){const l=lines.pop();if(l)map.removeLayer(l);}
 document.getElementById('undo').onclick=undoLastDrawing;
 document.getElementById('mapUndo').onclick=undoLastDrawing;
-document.getElementById('mapDrawOff').onclick=()=>{if(drawMode)document.getElementById('drawToggle').click();};
+function updateFloatingControls(){
+  // Keep the floating bar available even after drawing is turned off.
+  document.getElementById('mapDrawingControls').style.display='flex';
+  const floatingToggle=document.getElementById('mapDrawOff');
+  floatingToggle.textContent=drawMode?'Draw: ON':'Draw: OFF';
+  floatingToggle.setAttribute('aria-pressed',String(drawMode));
+}
+document.getElementById('mapDrawOff').onclick=()=>{
+  document.getElementById('drawToggle').click();
+};
+document.getElementById('mapExitFull').onclick=()=>setFullMap(false);
 
 ['mapUndo','mapDrawOff'].forEach(id=>{
  const control=document.getElementById(id);
@@ -176,6 +192,8 @@ function setFullMap(enabled){
  document.getElementById('fullScreen').textContent=enabled?'Exit full map':'Full map';
  setTimeout(()=>map.invalidateSize({pan:false}),250);
 }
+updateFloatingControls();
+
 document.getElementById('fullScreen').onclick=()=>{
  setFullMap(!document.body.classList.contains('map-fullscreen'));
 };
