@@ -23,9 +23,9 @@ input[type=range]{accent-color:#2563eb;vertical-align:middle}
 .toolbar label{white-space:nowrap}
 
 #map{position:relative}
-#mapUndo{display:none;position:absolute;z-index:10000;right:12px;bottom:18px;padding:10px 14px;background:white;color:#111;border:1px solid #999;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0004}
+#mapUndo{display:none;position:absolute;z-index:10050;pointer-events:auto;right:12px;bottom:24px;padding:10px 14px;background:white;color:#111;border:1px solid #999;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0004}
 #mapUndo:active,#mapDrawOff:active{background:#dbeafe}
-#mapDrawOff{display:none;position:absolute;z-index:10000;right:82px;bottom:18px;padding:10px 14px;background:white;color:#111;border:1px solid #999;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0004}
+#mapDrawOff{display:none;position:absolute;z-index:10050;pointer-events:auto;right:82px;bottom:24px;padding:10px 14px;background:white;color:#111;border:1px solid #999;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0004}
 </style></head>
 <body>
 <header>My Street Mapper</header>
@@ -106,6 +106,8 @@ document.getElementById('drawToggle').onclick=()=>{
  b.setAttribute('aria-pressed',String(drawMode));
  b.style.background=drawMode?'#dbeafe':'white';
  b.style.borderColor=drawMode?'#2563eb':'#bbb';
+ document.getElementById('mapUndo').style.display=drawMode?'block':'none';
+ document.getElementById('mapDrawOff').style.display=drawMode?'block':'none';
 };
 el.addEventListener('pointerdown',start,{passive:false});
 el.addEventListener('pointermove',move,{passive:false});
@@ -126,6 +128,14 @@ function undoLastDrawing(){const l=lines.pop();if(l)map.removeLayer(l);}
 document.getElementById('undo').onclick=undoLastDrawing;
 document.getElementById('mapUndo').onclick=undoLastDrawing;
 document.getElementById('mapDrawOff').onclick=()=>{if(drawMode)document.getElementById('drawToggle').click();};
+
+['mapUndo','mapDrawOff'].forEach(id=>{
+ const control=document.getElementById(id);
+ ['pointerdown','pointerup','touchstart','touchend','mousedown','mouseup','click'].forEach(type=>{
+  control.addEventListener(type,e=>e.stopPropagation());
+ });
+});
+
 document.getElementById('clear').onclick=()=>{if(confirm('Delete all drawn streets?')){lines.forEach(l=>map.removeLayer(l));lines=[];walkTracks.forEach(l=>map.removeLayer(l));walkTracks=[];activeTrack=null;trackMode=false;setTrackButton();}};
 // Walking track: records the GPS path in its own colour, independently of freehand drawing.
 function setTrackButton(){
@@ -175,7 +185,14 @@ window.addEventListener('orientationchange',()=>setTimeout(()=>map.invalidateSiz
 window.addEventListener('resize',()=>{if(document.body.classList.contains('map-fullscreen'))setTimeout(()=>map.invalidateSize({pan:false}),100);});
 
 // Live location follows the user while walking.
-let liveWatchId=null,liveMarker=null,liveAccuracy=null;
+let liveWatchId=null,liveMarker=null,liveAccuracy=null,lastGPSPoint=null,followMode=true;
+const followButton=document.getElementById('follow');
+followButton.onclick=()=>{
+ followMode=!followMode;
+ followButton.textContent=followMode?'Follow: ON':'Follow: OFF';
+ followButton.style.background=followMode?'#dbeafe':'white';
+ if(followMode&&lastGPSPoint)map.setView(lastGPSPoint,Math.max(map.getZoom(),17));
+};
 document.getElementById('gps').onclick=()=>{
  const button=document.getElementById('gps');
  if(liveWatchId!==null){
@@ -199,7 +216,7 @@ document.getElementById('gps').onclick=()=>{
    liveMarker.setLatLng(point);liveAccuracy.setLatLng(point);liveAccuracy.setRadius(next.coords.accuracy);
     if(trackMode && activeTrack)activeTrack.addLatLng(point);
     
-   map.panTo(point,{animate:true,duration:.4});
+   if(followMode)map.panTo(point,{animate:true,duration:.4});
   },err=>{console.warn('GPS update failed',err);},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
  },err=>{
   button.textContent='Start live location';
