@@ -22,14 +22,14 @@ input[type=color]{width:38px;height:36px;border:0}
 input[type=range]{accent-color:#2563eb;vertical-align:middle}
 .toolbar label{white-space:nowrap}
 
-#map{position:relative}
-#mapUndo{display:none;position:absolute;z-index:10050;pointer-events:auto;right:12px;bottom:24px;padding:10px 14px;background:white;color:#111;border:1px solid #999;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0004}
-#mapUndo:active,#mapDrawOff:active{background:#dbeafe}
-#mapDrawOff{display:none;position:absolute;z-index:10050;pointer-events:auto;right:82px;bottom:24px;padding:10px 14px;background:white;color:#111;border:1px solid #999;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0004}
+#mapDrawingControls{display:none;position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%);z-index:20000;gap:12px;align-items:center;pointer-events:none}
+#mapDrawingControls button{pointer-events:auto;padding:12px 18px;background:#fff;color:#111;border:2px solid #1e293b;border-radius:12px;font-size:16px;font-weight:700;box-shadow:0 3px 12px #0008;min-width:76px}
+#mapDrawingControls button:active{background:#dbeafe}
 </style></head>
 <body>
 <header>My Street Mapper</header>
-<div id="map"><button id="mapUndo" type="button" aria-label="Undo last drawing" title="Undo last drawing">Undo</button><button id="mapDrawOff" type="button" aria-label="Turn drawing off" title="Turn drawing off">Off</button></div>
+<div id="map"></div>
+<div id="mapDrawingControls"><button id="mapUndo" type="button" aria-label="Undo last drawing" title="Undo last drawing">Undo</button><button id="mapDrawOff" type="button" aria-label="Turn drawing off" title="Turn drawing off">Off</button></div>
 <div id="hint">Draw OFF: map navigation is available with two fingers. Draw ON: one finger draws. Choose To visit / Completed / Revisit before drawing. Turn Track ON and Start live location to record your walk. Follow can be switched OFF to browse without the map moving.</div>
 <div class="toolbar">
 <select id="status"><option value="red">To visit</option><option value="green">Completed</option><option value="orange">Revisit</option></select>
@@ -106,8 +106,7 @@ document.getElementById('drawToggle').onclick=()=>{
  b.setAttribute('aria-pressed',String(drawMode));
  b.style.background=drawMode?'#dbeafe':'white';
  b.style.borderColor=drawMode?'#2563eb':'#bbb';
- document.getElementById('mapUndo').style.display=drawMode?'block':'none';
- document.getElementById('mapDrawOff').style.display=drawMode?'block':'none';
+ document.getElementById('mapDrawingControls').style.display=drawMode?'flex':'none';
 };
 el.addEventListener('pointerdown',start,{passive:false});
 el.addEventListener('pointermove',move,{passive:false});
