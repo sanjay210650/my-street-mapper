@@ -21,10 +21,14 @@ body.map-fullscreen #map{position:fixed!important;inset:0!important;width:100vw!
 input[type=color]{width:38px;height:36px;border:0}
 input[type=range]{accent-color:#2563eb;vertical-align:middle}
 .toolbar label{white-space:nowrap}
+
+#mapUndo{display:none;position:absolute;z-index:1000;right:12px;bottom:18px;padding:10px 14px;background:white;color:#111;border:1px solid #999;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0004}
+#mapUndo:active,#mapDrawOff:active{background:#dbeafe}
+#mapDrawOff{display:none;position:absolute;z-index:1000;right:82px;bottom:18px;padding:10px 14px;background:white;color:#111;border:1px solid #999;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0004}
 </style></head>
 <body>
 <header>My Street Mapper</header>
-<div id="map"></div>
+<div id="map"><button id="mapUndo" type="button" aria-label="Undo last drawing" title="Undo last drawing">Undo</button><button id="mapDrawOff" type="button" aria-label="Turn drawing off" title="Turn drawing off">Off</button></div>
 <div id="hint">Draw OFF: map navigation is available with two fingers. Draw ON: one finger draws. Choose To visit / Completed / Revisit before drawing. Turn Track ON and Start live location to record your walk. Follow can be switched OFF to browse without the map moving.</div>
 <div class="toolbar">
 <select id="status"><option value="red">To visit</option><option value="green">Completed</option><option value="orange">Revisit</option></select>
@@ -44,8 +48,6 @@ input[type=range]{accent-color:#2563eb;vertical-align:middle}
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 const map=L.map('map',{center:[41.9,12.5],zoom:13,rotate:true,touchRotate:true,rotateControl:true});
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
@@ -99,7 +101,7 @@ function end(e){
 document.getElementById('drawToggle').onclick=()=>{
  drawMode=!drawMode;
  const b=document.getElementById('drawToggle');
- b.textContent=drawMode?'Drawing: ON':'Draw: OFF';
+ b.textContent=drawMode?'On':'Off';
  b.setAttribute('aria-pressed',String(drawMode));
  b.style.background=drawMode?'#dbeafe':'white';
  b.style.borderColor=drawMode?'#2563eb':'#bbb';
@@ -119,7 +121,10 @@ function updateAllLineStyles(){
 }
 document.getElementById('colour').addEventListener('input',updateAllLineStyles);
 
-document.getElementById('undo').onclick=()=>{const l=lines.pop();if(l)map.removeLayer(l);};
+function undoLastDrawing(){const l=lines.pop();if(l)map.removeLayer(l);}
+document.getElementById('undo').onclick=undoLastDrawing;
+document.getElementById('mapUndo').onclick=undoLastDrawing;
+document.getElementById('mapDrawOff').onclick=()=>{if(drawMode)document.getElementById('drawToggle').click();};
 document.getElementById('clear').onclick=()=>{if(confirm('Delete all drawn streets?')){lines.forEach(l=>map.removeLayer(l));lines=[];walkTracks.forEach(l=>map.removeLayer(l));walkTracks=[];activeTrack=null;trackMode=false;setTrackButton();}};
 // Walking track: records the GPS path in its own colour, independently of freehand drawing.
 function setTrackButton(){
