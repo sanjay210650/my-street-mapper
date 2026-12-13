@@ -34,7 +34,7 @@ body.map-fullscreen #mapExitFull{display:inline-block}
 <div id="mapDrawingControls" role="group" aria-label="Map controls">
 <button id="mapUndo" type="button" aria-label="Undo last drawing" title="Undo last drawing">Undo</button>
 <button id="mapDrawOff" type="button" aria-label="Toggle drawing mode" title="Turn drawing on or off">Draw: OFF</button>
-<button id="mapExitFull" type="button" aria-label="Exit full map mode" title="Exit full map mode">Exit full mode</button>
+<button id="mapExitFull" type="button" aria-label="Exit full map mode" title="Exit full map mode">Exit</button>
 </div>
 <div id="hint">Draw OFF: map navigation is available with two fingers. Draw ON: one finger draws. Choose To visit / Completed / Revisit before drawing. Turn Track ON and Start live location to record your walk. Follow can be switched OFF to browse without the map moving.</div>
 <div class="toolbar">
@@ -47,6 +47,7 @@ body.map-fullscreen #mapExitFull{display:inline-block}
 <label for="trackColour" style="font-size:13px">Walk track</label>
 <input id="trackColour" type="color" value="#2563eb" aria-label="Walking track colour" title="Walking track colour">
 <button id="trackToggle" type="button" aria-pressed="false">Track: OFF</button>
+<button id="lockToggle" type="button" aria-pressed="false">Lock: OFF</button>
 <button id="fullScreen" type="button">Full map</button>
 <button id="drawToggle" type="button" aria-pressed="false">Draw: OFF</button>
 <button id="undo">Undo</button><button id="clear">Clear all</button>
@@ -84,7 +85,7 @@ function start(e){
   }
   if(multiTouch)return;
  }
- if(!drawMode)return;
+ if(!drawMode||isLocked)return;
  if(activePointer!==null)return;
  activePointer=e.pointerId;
  stroke=L.polyline([latLngFromClient(e.clientX,e.clientY)],{
@@ -105,15 +106,25 @@ function end(e){
  }
  if(e.pointerId===activePointer){stroke=null;activePointer=null;}
 }
-document.getElementById('drawToggle').onclick=()=>{
- drawMode=!drawMode;
- const b=document.getElementById('drawToggle');
- b.textContent=drawMode?'On':'Off';
- b.setAttribute('aria-pressed',String(drawMode));
- b.style.background=drawMode?'#dbeafe':'white';
- b.style.borderColor=drawMode?'#2563eb':'#bbb';
- document.getElementById('mapDrawingControls').style.display=drawMode?'flex':'none';
-};
+function updateDrawButtons(){
+ const main=document.getElementById('drawToggle');
+ const floating=document.getElementById('mapDrawOff');
+ main.textContent=drawMode?'Draw: ON':'Draw: OFF';
+ main.setAttribute('aria-pressed',String(drawMode));
+ main.style.background=drawMode?'#dbeafe':'white';
+ main.style.borderColor=drawMode?'#2563eb':'#bbb';
+ floating.textContent=drawMode?'Draw: ON':'Draw: OFF';
+ floating.setAttribute('aria-pressed',String(drawMode));
+ floating.style.background=drawMode?'#dbeafe':'white';
+ // Never hide the floating bar when drawing is switched off.
+ document.getElementById('mapDrawingControls').style.display='flex';
+}
+function setDrawMode(enabled){
+ if(isLocked && enabled)return;
+ drawMode=!!enabled;
+ updateDrawButtons();
+}
+document.getElementById('drawToggle').onclick=()=>setDrawMode(!drawMode);
 el.addEventListener('pointerdown',start,{passive:false});
 el.addEventListener('pointermove',move,{passive:false});
 el.addEventListener('pointerup',end);
@@ -129,21 +140,40 @@ function updateAllLineStyles(){
 }
 document.getElementById('colour').addEventListener('input',updateAllLineStyles);
 
-function undoLastDrawing(){const l=lines.pop();if(l)map.removeLayer(l);}
+function undoLastDrawing(){if(isLocked)return;const l=lines.pop();if(l)map.removeLayer(l);}
 document.getElementById('undo').onclick=undoLastDrawing;
 document.getElementById('mapUndo').onclick=undoLastDrawing;
 function updateFloatingControls(){
-  // Keep the floating bar available even after drawing is turned off.
-  document.getElementById('mapDrawingControls').style.display='flex';
-  const floatingToggle=document.getElementById('mapDrawOff');
-  floatingToggle.textContent=drawMode?'Draw: ON':'Draw: OFF';
-  floatingToggle.setAttribute('aria-pressed',String(drawMode));
+ document.getElementById('mapDrawingControls').style.display='flex';
+ updateDrawButtons();
+ document.getElementById('mapExitFull').style.display=
+   document.body.classList.contains('map-fullscreen')?'inline-block':'none';
 }
+let isLocked=false;
+function setLocked(locked){
+ isLocked=!!locked;
+ if(isLocked){
+  // Stop any in-progress stroke and force drawing OFF.
+  if(stroke){map.removeLayer(stroke);lines.pop();stroke=null;}
+  activePointer=null;
+  drawMode=false;
+ }
+ const lockButton=document.getElementById('lockToggle');
+ lockButton.textContent=isLocked?'Lock: ON':'Lock: OFF';
+ lockButton.setAttribute('aria-pressed',String(isLocked));
+ lockButton.style.background=isLocked?'#fee2e2':'white';
+ lockButton.style.borderColor=isLocked?'#dc2626':'#bbb';
+ document.getElementById('drawToggle').disabled=isLocked;
+ document.getElementById('mapDrawOff').disabled=isLocked;
+ document.getElementById('undo').disabled=isLocked;
+ document.getElementById('mapUndo').disabled=isLocked;
+ updateFloatingControls();
+}
+document.getElementById('lockToggle').onclick=()=>setLocked(!isLocked);
 document.getElementById('mapDrawOff').onclick=()=>{
-  document.getElementById('drawToggle').click();
+ if(!isLocked)setDrawMode(!drawMode);
 };
 document.getElementById('mapExitFull').onclick=()=>setFullMap(false);
-
 ['mapUndo','mapDrawOff'].forEach(id=>{
  const control=document.getElementById(id);
  ['pointerdown','pointerup','touchstart','touchend','mousedown','mouseup','click'].forEach(type=>{
@@ -177,23 +207,10 @@ document.getElementById('trackColour').addEventListener('input',()=>{
 });
 function setFullMap(enabled){
  document.body.classList.toggle('map-fullscreen',enabled);
- let exit=document.getElementById('exitFullMap');
- if(enabled){
-  if(!exit){
-   exit=document.createElement('button');
-   exit.id='exitFullMap';exit.type='button';exit.textContent='Exit full map';
-   exit.onclick=()=>setFullMap(false);
-   document.body.appendChild(exit);
-  }
-  exit.style.display='block';
- }else if(exit){
-  exit.remove();
- }
  document.getElementById('fullScreen').textContent=enabled?'Exit full map':'Full map';
+ updateFloatingControls();
  setTimeout(()=>map.invalidateSize({pan:false}),250);
 }
-updateFloatingControls();
-
 document.getElementById('fullScreen').onclick=()=>{
  setFullMap(!document.body.classList.contains('map-fullscreen'));
 };
