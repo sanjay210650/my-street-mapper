@@ -66,7 +66,13 @@ if(map.touchRotate) map.touchRotate.enable();
 
 const el=map.getContainer();
 let lines=[],stroke=null,activePointer=null,touches=new Set(),multiTouch=false,drawMode=false;
-let walkTracks=[],activeTrack=null,trackMode=false;\nlet trackWakeLock=null;\nasync function requestTrackWakeLock(){\n try{if('wakeLock' in navigator && trackMode && document.visibilityState==='visible'){trackWakeLock=await navigator.wakeLock.request('screen');trackWakeLock.addEventListener('release',()=>{trackWakeLock=null;});}}catch(err){console.warn('Screen wake lock unavailable',err);}\n}\nasync function releaseTrackWakeLock(){try{if(trackWakeLock){await trackWakeLock.release();trackWakeLock=null;}}catch(err){console.warn(err);}}\ndocument.addEventListener('visibilitychange',()=>{if(trackMode && document.visibilityState==='visible')requestTrackWakeLock();});
+let walkTracks=[],activeTrack=null,trackMode=false;
+let trackWakeLock=null;
+async function requestTrackWakeLock(){
+ try{if('wakeLock' in navigator && trackMode && document.visibilityState==='visible'){trackWakeLock=await navigator.wakeLock.request('screen');trackWakeLock.addEventListener('release',()=>{trackWakeLock=null;});}}catch(err){console.warn('Screen wake lock unavailable',err);}
+}
+async function releaseTrackWakeLock(){try{if(trackWakeLock){await trackWakeLock.release();trackWakeLock=null;}}catch(err){console.warn(err);}}
+document.addEventListener('visibilitychange',()=>{if(trackMode && document.visibilityState==='visible')requestTrackWakeLock();});
 function latLngFromClient(x,y){
  const r=el.getBoundingClientRect();
  return map.containerPointToLatLng(L.point(x-r.left,y-r.top));
@@ -212,7 +218,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.class
 window.addEventListener('orientationchange',()=>setTimeout(()=>map.invalidateSize({pan:false}),350));
 window.addEventListener('resize',()=>{if(document.body.classList.contains('map-fullscreen'))setTimeout(()=>map.invalidateSize({pan:false}),100);});
 
-// Live location and track recording.\nlet liveWatchId=null,liveMarker=null,liveAccuracy=null,lastGPSPoint=null;\ndocument.getElementById('gps').onclick=()=>{
+// Live location and track recording.
+let liveWatchId=null,liveMarker=null,liveAccuracy=null,lastGPSPoint=null;
+document.getElementById('gps').onclick=()=>{
  const button=document.getElementById('gps');
  if(liveWatchId!==null){
   navigator.geolocation.clearWatch(liveWatchId);liveWatchId=null;
@@ -243,4 +251,5 @@ window.addEventListener('resize',()=>{if(document.body.classList.contains('map-f
  },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
 };
 
-</script></body></html>\n
+</script></body></html>
+
