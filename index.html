@@ -36,9 +36,8 @@ body.map-fullscreen #mapExitFull{display:inline-block}
 <button id="mapDrawOff" type="button" aria-label="Toggle drawing mode" title="Turn drawing on or off">Draw: OFF</button>
 <button id="mapExitFull" type="button" aria-label="Exit full map mode" title="Exit full map mode">Exit</button>
 </div>
-<div id="hint">Draw OFF: map navigation is available with two fingers. Draw ON: one finger draws. Choose To visit / Completed / Revisit before drawing. Turn Track ON and Start live location to record your walk. Follow can be switched OFF to browse without the map moving.</div>
+<div id="hint">Draw OFF: map navigation is available with two fingers. Draw ON: one finger draws. Turn Track ON and Start live location to record your walk. Keep this page open for the most reliable tracking.</div>
 <div class="toolbar">
-<select id="status"><option value="red">To visit</option><option value="green">Completed</option><option value="orange">Revisit</option></select>
 <input id="colour" type="color" value="#e53935" aria-label="Drawing colour" title="Drawing colour">
 <input id="opacity" type="hidden" value="65">
 <input id="lineSize" type="hidden" value="4">
@@ -52,7 +51,6 @@ body.map-fullscreen #mapExitFull{display:inline-block}
 <button id="drawToggle" type="button" aria-pressed="false">Draw: OFF</button>
 <button id="undo">Undo</button><button id="clear">Clear all</button>
 <button id="gps">Start live location</button>
-<button id="follow">Follow: ON</button>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
@@ -68,7 +66,7 @@ if(map.touchRotate) map.touchRotate.enable();
 
 const el=map.getContainer();
 let lines=[],stroke=null,activePointer=null,touches=new Set(),multiTouch=false,drawMode=false;
-let walkTracks=[],activeTrack=null,trackMode=false;
+let walkTracks=[],activeTrack=null,trackMode=false;\nlet trackWakeLock=null;\nasync function requestTrackWakeLock(){\n try{if('wakeLock' in navigator && trackMode && document.visibilityState==='visible'){trackWakeLock=await navigator.wakeLock.request('screen');trackWakeLock.addEventListener('release',()=>{trackWakeLock=null;});}}catch(err){console.warn('Screen wake lock unavailable',err);}\n}\nasync function releaseTrackWakeLock(){try{if(trackWakeLock){await trackWakeLock.release();trackWakeLock=null;}}catch(err){console.warn(err);}}\ndocument.addEventListener('visibilitychange',()=>{if(trackMode && document.visibilityState==='visible')requestTrackWakeLock();});
 function latLngFromClient(x,y){
  const r=el.getBoundingClientRect();
  return map.containerPointToLatLng(L.point(x-r.left,y-r.top));
@@ -129,10 +127,6 @@ el.addEventListener('pointerdown',start,{passive:false});
 el.addEventListener('pointermove',move,{passive:false});
 el.addEventListener('pointerup',end);
 el.addEventListener('pointercancel',end);
-const streetColours={red:'#e53935',green:'#16a34a',orange:'#f59e0b'};
-document.getElementById('status').addEventListener('change',e=>{
- document.getElementById('colour').value=streetColours[e.target.value];
-});
 // Update every existing stroke immediately, even when Draw is OFF.
 function updateAllLineStyles(){
  // Colour picker sets the colour for the next freehand street only.
@@ -218,16 +212,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.class
 window.addEventListener('orientationchange',()=>setTimeout(()=>map.invalidateSize({pan:false}),350));
 window.addEventListener('resize',()=>{if(document.body.classList.contains('map-fullscreen'))setTimeout(()=>map.invalidateSize({pan:false}),100);});
 
-// Live location follows the user while walking.
-let liveWatchId=null,liveMarker=null,liveAccuracy=null,lastGPSPoint=null,followMode=true;
-const followButton=document.getElementById('follow');
-followButton.onclick=()=>{
- followMode=!followMode;
- followButton.textContent=followMode?'Follow: ON':'Follow: OFF';
- followButton.style.background=followMode?'#dbeafe':'white';
- if(followMode&&lastGPSPoint)map.setView(lastGPSPoint,Math.max(map.getZoom(),17));
-};
-document.getElementById('gps').onclick=()=>{
+// Live location and track recording.\nlet liveWatchId=null,liveMarker=null,liveAccuracy=null,lastGPSPoint=null;\ndocument.getElementById('gps').onclick=()=>{
  const button=document.getElementById('gps');
  if(liveWatchId!==null){
   navigator.geolocation.clearWatch(liveWatchId);liveWatchId=null;
