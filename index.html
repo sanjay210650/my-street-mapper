@@ -17,6 +17,11 @@ body.map-fullscreen header,body.map-fullscreen .toolbar,body.map-fullscreen #hin
 body.map-fullscreen #map{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;min-height:100dvh!important;z-index:9999!important}
 #exitFullMap{position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:12px;z-index:10001;padding:10px 13px;border:1px solid #999;border-radius:10px;background:white;color:#111;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0004}
 #hint{font-size:11px;padding:4px 8px;background:#fff;color:#444;flex:0 0 auto;order:2}
+#mapSearch{position:fixed;z-index:10000;top:calc(env(safe-area-inset-top) + 10px);left:10px;right:10px;display:flex;gap:6px;align-items:flex-start;max-width:560px;margin:0 auto;padding:6px;background:#fff;border-radius:12px;box-shadow:0 2px 10px #0005}
+#streetSearchInput{min-width:0;flex:1;padding:10px;border:1px solid #bbb;border-radius:8px;font-size:15px}
+#streetSearchButton{padding:10px 12px;background:#172554;color:#fff;border:0;border-radius:8px;font-weight:600}
+#streetSearchMessage{position:absolute;top:100%;left:6px;right:6px;padding:4px 8px;color:#222;font-size:12px}
+body.map-fullscreen #mapSearch{z-index:10002}
 .toolbar{order:3}
 input[type=color]{width:38px;height:36px;border:0}
 input[type=range]{accent-color:#2563eb;vertical-align:middle}
@@ -31,6 +36,11 @@ body.map-fullscreen #mapExitFull{display:inline-block}
 <body>
 <header>My Street Mapper</header>
 <div id="map"></div>
+<div id="mapSearch" role="search" aria-label="Search for a street or place">
+  <input id="streetSearchInput" type="search" placeholder="Search street or place…" autocomplete="off">
+  <button id="streetSearchButton" type="button">Search</button>
+  <div id="streetSearchMessage" role="status" aria-live="polite"></div>
+</div>
 <div id="mapDrawingControls" role="group" aria-label="Map controls">
 <button id="mapUndo" type="button" aria-label="Undo last drawing" title="Undo last drawing">Undo</button>
 <button id="mapDrawOff" type="button" aria-label="Toggle drawing mode" title="Turn drawing on or off">Draw: OFF</button>
@@ -220,6 +230,39 @@ window.addEventListener('resize',()=>{if(document.body.classList.contains('map-f
 
 // Live location and track recording.
 let liveWatchId=null,liveMarker=null,liveAccuracy=null,lastGPSPoint=null;
+// Search streets and places with OpenStreetMap's Nominatim geocoder.
+const searchInput=document.getElementById('streetSearchInput');
+const searchButton=document.getElementById('streetSearchButton');
+const searchMessage=document.getElementById('streetSearchMessage');
+async function searchStreet(){
+ const query=searchInput.value.trim();
+ if(!query){searchMessage.textContent='Enter a street or place name.';return;}
+ searchButton.disabled=true;
+ searchMessage.textContent='Searching…';
+ try{
+  const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q='+encodeURIComponent(query);
+  const response=await fetch(url,{headers:{'Accept':'application/json'}});
+  if(!response.ok)throw new Error('Search service unavailable');
+  const results=await response.json();
+  if(!results.length){searchMessage.textContent='No results found. Try adding the town or city.';return;}
+  const place=results[0];
+  const lat=Number(place.lat),lon=Number(place.lon);
+  if(!Number.isFinite(lat)||!Number.isFinite(lon))throw new Error('Invalid map location');
+  map.setView([lat,lon],17);
+  if(window.streetSearchMarker)map.removeLayer(window.streetSearchMarker);
+  window.streetSearchMarker=L.marker([lat,lon]).addTo(map).bindPopup(place.display_name).openPopup();
+  searchMessage.textContent=place.display_name;
+ }catch(error){
+  console.warn('Street search failed',error);
+  searchMessage.textContent='Search failed. Check your internet connection and try again.';
+ }finally{
+  searchButton.disabled=false;
+ }
+}
+searchButton.addEventListener('click',searchStreet);
+searchInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();searchStreet();}});
+document.getElementById('mapSearch').addEventListener('pointerdown',event=>event.stopPropagation());
+
 document.getElementById('gps').onclick=()=>{
  const button=document.getElementById('gps');
  if(liveWatchId!==null){
@@ -243,7 +286,7 @@ document.getElementById('gps').onclick=()=>{
    liveMarker.setLatLng(point);liveAccuracy.setLatLng(point);liveAccuracy.setRadius(next.coords.accuracy);
     if(trackMode && activeTrack)activeTrack.addLatLng(point);
     
-   if(followMode)map.panTo(point,{animate:true,duration:.4});
+
   },err=>{console.warn('GPS update failed',err);},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
  },err=>{
   button.textContent='Start live location';
